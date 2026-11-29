@@ -2,7 +2,7 @@ import logging
 from sqlmodel import Session, select, delete
 from app.models.user import User
 from app.models.departments import Department
-from app.schemas.user_schemas import *
+from app.schemas.department_schema import *
 from app.core.security import hash_password, verify_password
 
 class DepartmentController:
@@ -15,23 +15,29 @@ class DepartmentController:
             logging.error(f"Error fetching all departments: {e}")
             return None
     @staticmethod
-    def create_department(session: Session, data: Department) -> Department:
+    def create_department(session: Session, data: DepartmentBase) -> Department:
         """Создает отдел"""
         try:
-            session.add(data)
+            department = Department(
+                name=data.name
+            )
+            session.add(department)
             session.commit()
-            session.refresh(data)
-            return data
+            session.refresh(department)
+            return department
         except Exception as e:
             logging.error(f"Ошибка создания отдела: {e}")
             return None
     @staticmethod
-    def update_department(session: Session, department_id: int, data: Department) -> Department:
+    def update_department(session: Session, department_id: int, data: DepartmentBase) -> Department:
         """Обновляет отдел"""
         try:
             department = session.get(Department, department_id)
             if not department:
                 logging.warning(f"Отдел с ID {department_id} не найден для обновления")
+                return None
+            if data.name == department.name:
+                logging.info(f"Отдел с ID {department_id} уже имеет имя '{data.name}'")
                 return None
             for key, value in data.dict(exclude_unset=True).items():
                 setattr(department, key, value)
