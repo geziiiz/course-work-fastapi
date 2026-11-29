@@ -21,5 +21,5 @@ class Task(SQLModel, table=True):
     deadline: date = Field(default=None)
     created_at: datetime = Field(default=None)
     completed_at: datetime = Field(default=None)
-    author_id: int = Field(foreign_key="user.id")
-    assignee_id: int = Field(foreign_key="user.id")
+    author_id: int = Field(foreign_key="users.id")
+    assignee_id: int | None = Field(foreign_key="users.id")

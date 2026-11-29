@@ -24,11 +24,11 @@ class UserController:
             return None
         return user
     @staticmethod
-    def get_user_by_id(session: Session, user_id: int) -> User:
+    def get_user_by_last_name(session: Session, last_name: str) -> User:
         try:
-            return session.get(User, user_id)
+            return session.exec(select(User).where(User.surname == last_name)).first()
         except Exception as e:
-            logger.error(f"Error fetching user by ID {user_id}: {e}")
+            logger.error(f"Ошибка при получении пользователя по фамилии {last_name}: {e}")
             return None
     @staticmethod
     def get_all_users(session: Session) -> list[User]:

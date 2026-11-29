@@ -76,5 +76,36 @@ def get_current_user(
     credentials: HTTPAuthorizationCredentials = Depends(bearer_scheme),
     session: Session = Depends(get_session)) -> User | None:
     """Поиск пользователя (авторизация с помощью HTTPBearer)"""
-    token = credentials.credentials
-    return get_user_from_token(token, session)
+    try:
+        token = credentials.credentials
+        return get_user_from_token(token, session)
+    except Exception:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Неверный токен авторизации",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+
+def admin_required(user: User = Depends(get_current_user)):
+    """
+    Проверка роли администратора
+    :param user: Объект класса Users
+    """
+    if not user.role=="admin":
+        raise HTTPException(
+        status_code=status.HTTP_403_FORBIDDEN,
+        detail="Требуются права администратора"
+        )
+    return user
+
+def dept_head_required(user: User = Depends(get_current_user)):
+    """
+    Проверка роли заведующего отделом
+    :param user: Объект класса Users
+    """
+    if not user.role=="dept_head":
+        raise HTTPException(
+        status_code=status.HTTP_403_FORBIDDEN,
+        detail="Требуются права заведующего отделом"
+        )
+    return user

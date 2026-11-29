@@ -12,9 +12,9 @@ def get_all_users(session: Session = Depends(get_session)):
     if users is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Пользователи не найдены")
     return users
-@router.get("/{user_id}", summary="Получить пользователя по ID")
-def get_user_by_id(user_id: int, session: Session = Depends(get_session)):
-    user = UserController.get_user_by_id(session, user_id)
+@router.get("/search", summary="Поиск пользователей по фамилии", response_model=UserSearch)
+def search_users(surname: str, session: Session = Depends(get_session)):
+    user = UserController.get_user_by_last_name(session, surname)
     if user is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Пользователь не найден")
     return user
