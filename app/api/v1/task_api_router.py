@@ -2,7 +2,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlmodel import Session
 from app.database.session import get_session
 from app.controllers.task_controllers import TaskController
-from app.schemas.task_schema import *
+from app.schemas.task_schema import TaskBase, TaskAssign
 from app.core.security import get_current_user
 from app.models.user import User
 
@@ -37,7 +37,7 @@ def create_task(data: TaskBase, session: Session = Depends(get_session), current
     if task is None:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Ошибка создания задачи")
     return task
-@router.post("/assign", summary="Назначить задачу пользователю", response_model=TaskAssign)
+@router.post("/assign", summary="Назначить задачу пользователю")
 def assign_task(data: TaskAssign, session: Session = Depends(get_session), current_user: User = Depends(get_current_user)):
     task = TaskController.assign_task(session, current_user, data.id, data.assignee_id)
     if task is None:
@@ -54,7 +54,10 @@ def update_task(
     if task is None:
         raise HTTPException(status_code=404, detail="Задача не найдена или нет прав")
     return task
-
+@router.get("/{user_id}/tasks/monthly-stats", summary="Процент выполнения задач (с проверкой прав)")
+def get_monthly_task_stats(user_id: int, session: Session = Depends(get_session), current_user: User = Depends(get_current_user)):
+    result = TaskController.get_monthly_stats(session, user_id, current_user)
+    return result
 @router.delete("/{task_id}", summary="Удалить задачу")
 def delete_task(
     task_id: int,

@@ -9,3 +9,4 @@ cffi>=2.1.1
 python-jose>=3.5.0
 passlib
 python-multipart
+sqlalchemy>=2.1.9

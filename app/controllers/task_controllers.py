@@ -1,12 +1,13 @@
 import logging
-from sqlmodel import Session, select, delete
-from app.models.task import Task
+from sqlmodel import Session, select, delete, func
+from app.models.task import Task, TaskStatus
 from app.models.user import User
 from app.schemas.task_schema import *
 from app.core.security import hash_password, verify_password, get_current_user
-from fastapi import Depends
+from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPBearer
 from datetime import datetime
+from sqlalchemy import case
 
 bearer_scheme = HTTPBearer()
 
@@ -137,14 +138,84 @@ class TaskController:
             logging.error(f"Ошибка назначения исполнителя задачи: {e}")
             return None
     @staticmethod
+    def get_monthly_stats(session: Session, target_user_id: int, current_user: User):
+        """
+        Считает процент выполнения задач. 
+        """
+        target_user = session.get(User, target_user_id)
+        if not target_user:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Пользователь не найден")
+
+        user_role_id = current_user.role_id
+
+        if user_role_id in [1, 2]: 
+            pass 
+            
+        elif user_role_id == 3:
+            if current_user.department_id != target_user.department_id:
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN, 
+                    detail="Доступ запрещен: вы можете просматривать только сотрудников своего подразделения"
+                )
+                
+        elif user_role_id == 4:
+            if current_user.id != target_user_id:
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN, 
+                    detail="Доступ запрещен: работник может просматривать только свою статистику"
+                )
+        else:
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Неизвестная роль или недостаточно прав")
+
+        done_status = session.exec(select(TaskStatus).where(TaskStatus.name == "done")).first()
+        if not done_status:
+            return {"employee": f"{target_user.surname} {target_user.name}", "stats": []}
+
+        query = (
+            select(
+                func.extract('year', Task.created_at).label('year'),
+                func.extract('month', Task.created_at).label('month'),
+                func.count(Task.id).label('total'),
+                func.sum(case((Task.status_id == done_status.id, 1), else_=0)).label('completed')
+            )
+            .where(Task.assignee_id == target_user_id)
+            .group_by('year', 'month')
+            .order_by('year', 'month')
+        )
+        
+        results = session.exec(query).all()
+
+        stats = []
+        for row in results:
+            year, month, total, completed = row
+            percentage = (completed / total * 100) if total > 0 else 0.0
+            stats.append({
+                "month": f"{int(month):02d}.{int(year)}",
+                "total_tasks": int(total),
+                "completed_tasks": int(completed),
+                "percentage": round(percentage, 2)
+            })
+
+        return {
+            "employee": f"{target_user.surname} {target_user.name} {target_user.patronymic or ''}",
+            "stats": stats
+        }
+    @staticmethod
     def update_task(session: Session, current_user: User, task_id: int, data: TaskBase) -> Task:
-        """Редактирует задачу. None – если задача не найдена или нет прав."""
+        """Редактирует задачу.
+        - Admin (1) и Director (2): любые задачи
+        - Dept_head (3): только задачи сотрудников своего отдела
+        - Worker (4): редактирование запрещено
+        """
         try:
             if current_user is None:
                 logging.warning("Текущий пользователь не найден")
                 return None
-            elif current_user.role_id == 1:
-                logging.warning(f"Пользователь с ID {current_user.id} не имеет прав на редактирование задачи: {current_user.role_id}")
+
+            if current_user.role_id == 4:
+                logging.warning(
+                    f"Работник с ID {current_user.id} не имеет прав на редактирование задачи"
+                )
                 return None
 
             task = session.get(Task, task_id)
@@ -152,16 +223,28 @@ class TaskController:
                 logging.warning(f"Задача с ID {task_id} не найдена")
                 return None
 
-            
-            if current_user.role_id == 2 and current_user.department_id is not None:
-                if task.author_id != current_user.id:
-                    author = session.get(User, task.author_id)
-                    if author is None or author.department_id != current_user.department_id:
-                        logging.warning(f"Пользователь с ID {current_user.id} не может редактировать задачу из другого отдела")
-                        return None
+            if current_user.role_id == 3:
+                if current_user.department_id is None:
+                    logging.warning(
+                        f"Руководитель отдела ID={current_user.id} не привязан к подразделению"
+                    )
+                    return None
+
+                if task.assignee_id is None:
+                    logging.warning(
+                        f"Нельзя редактировать неназначенную задачу ID={task_id}"
+                    )
+                    return None
+
+                assignee = session.get(User, task.assignee_id)
+                if assignee is None or assignee.department_id != current_user.department_id:
+                    logging.warning(
+                        f"Руководитель отдела ID={current_user.id} не может редактировать "
+                        f"задачу ID={task_id}, назначенную сотруднику из другого отдела"
+                    )
+                    return None
             for key, value in data.dict(exclude_unset=True).items():
                 setattr(task, key, value)
-
             session.add(task)
             session.commit()
             session.refresh(task)
