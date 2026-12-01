@@ -5,7 +5,8 @@ from datetime import datetime, timedelta, timezone
 from jose import jwt, JWTError
 from app.models.user import User
 from app.database.session import get_session
-from sqlmodel import Session, select
+from sqlmodel import select
+from sqlmodel.ext.asyncio.session import AsyncSession
 from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 
@@ -56,7 +57,7 @@ def decode_token(token: str) -> dict | None:
         return None
 
 
-def get_user_from_token(token: str, session: Session) -> User | None:
+async def get_user_from_token(token: str, session: AsyncSession) -> User | None:
     """Поиск пользователя по токену"""
     payload = decode_token(token)
     if payload is None:
@@ -64,21 +65,22 @@ def get_user_from_token(token: str, session: Session) -> User | None:
     email = payload.get("sub")
     if email is None:
         return None
-    return session.exec(
+    result = await session.exec(
         select(User).where(User.email == email)
-    ).first()
+    )
+    return result.first()
 
 
 # ─── 5. Зависимость FastAPI (мост) ───────────────────────
 
 bearer_scheme = HTTPBearer()
-def get_current_user(
+async def get_current_user(
     credentials: HTTPAuthorizationCredentials = Depends(bearer_scheme),
-    session: Session = Depends(get_session)) -> User | None:
+    session: AsyncSession = Depends(get_session)) -> User | None:
     """Поиск пользователя (авторизация с помощью HTTPBearer)"""
     try:
         token = credentials.credentials
-        return get_user_from_token(token, session)
+        return await get_user_from_token(token, session)
     except Exception:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,

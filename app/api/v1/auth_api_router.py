@@ -2,15 +2,15 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.security import OAuth2PasswordRequestForm
 from ...controllers.user_cotrollers import UserController
 from ...core.security import create_access_token, create_refresh_token
-from sqlmodel import Session
+from sqlmodel.ext.asyncio.session import AsyncSession
 from ...database.session import get_session
 from app.core.security import get_current_user
 from app.models.user import User
 
 router = APIRouter(prefix="/auth", tags=["Auth"])
 @router.post("/login")
-async def login(form_data: OAuth2PasswordRequestForm = Depends(), session: Session = Depends(get_session)):
-    user = UserController.authenticate(
+async def login(form_data: OAuth2PasswordRequestForm = Depends(), session: AsyncSession = Depends(get_session)):
+    user = await UserController.authenticate(
         email=form_data.username,
         user_password=form_data.password,
         session=session

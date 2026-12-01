@@ -9,9 +9,9 @@ from app.api.v1.task_api_router import router as task_router
 
 @asynccontextmanager
 async def on_startup(app: FastAPI):
-    init_db()
+    await init_db()
     yield
-    close_db()
+    await close_db()
 
 app = FastAPI()
 

@@ -1,5 +1,6 @@
 import logging
-from sqlmodel import Session, select, delete
+from sqlmodel import select
+from sqlmodel.ext.asyncio.session import AsyncSession
 from app.models.user import User
 from app.schemas.user_schemas import *
 from app.core.security import hash_password, verify_password
@@ -8,11 +9,12 @@ logger = logging.getLogger(__name__)
 
 class UserController:
     @staticmethod
-    def authenticate(email: str, user_password: str, session: Session) -> User | None:
+    async def authenticate(email: str, user_password: str, session: AsyncSession) -> User | None:
         """Проверяет авторизационные данные (email + пароль)"""
         try:
             sql=select(User).where(User.email == email)
-            user = session.exec(sql).first()
+            result = await session.exec(sql)
+            user = result.first()
         except Exception as e:
             logger.exception(f"Ошибка авторизации: {repr(e)}")
             return None
@@ -24,26 +26,29 @@ class UserController:
             return None
         return user
     @staticmethod
-    def get_user_by_last_name(session: Session, last_name: str) -> User:
+    async def get_user_by_last_name(session: AsyncSession, last_name: str) -> User:
         try:
-            return session.exec(select(User).where(User.surname == last_name)).first()
+            result = await session.exec(select(User).where(User.surname == last_name))
+            return result.first()
         except Exception as e:
             logger.error(f"Ошибка при получении пользователя по фамилии {last_name}: {e}")
             return None
     @staticmethod
-    def get_all_users(session: Session) -> list[User]:
+    async def get_all_users(session: AsyncSession) -> list[User]:
         try:
-            return list(session.exec(select(User)).all())
+            result = await session.exec(select(User))
+            return list(result.all())
         except Exception as e:
             logger.error(f"Error fetching all users: {e}")
             return None
     @staticmethod
-    def add_user(data: UserCreate, session: Session):
+    async def add_user(data: UserCreate, session: AsyncSession):
         """Создаёт профиль. None — если email уже занят."""
         try:
-            existing = session.exec(
+            result = await session.exec(
                 select(User).where(User.email == data.email)
-            ).first()
+            )
+            existing = result.first()
             if existing:
                 logger.warning(f"Cannot add profile: email {data.email} is already taken")
                 return None
@@ -58,35 +63,35 @@ class UserController:
                 department_id=data.department_id
             )
             session.add(profile)
-            session.commit()
-            session.refresh(profile)
+            await session.commit()
+            await session.refresh(profile)
             return profile
 
         except Exception as e:
-            session.rollback()
+            await session.rollback()
             logger.exception(f"Cannot add user: {repr(e)}")
             return None
     @staticmethod
-    def delete_user(session: Session, user_id: int) -> bool:
+    async def delete_user(session: AsyncSession, user_id: int) -> bool:
         """Удаляет профиль. True — если удаление прошло успешно."""
         try:
-            user = session.get(User, user_id)
+            user = await session.get(User, user_id)
             if not user:
                 logger.warning(f"Cannot delete profile: user with ID {user_id} does not exist")
                 return False
 
-            session.delete(user)
-            session.commit()
+            await session.delete(user)
+            await session.commit()
             return True
         except Exception as e:
-            session.rollback()
+            await session.rollback()
             logger.exception(f"Cannot delete user with ID {user_id}: {repr(e)}")
             return False
     @staticmethod
-    def update_user(session: Session, user_id: int, data: UserUpdate) -> User:
+    async def update_user(session: AsyncSession, user_id: int, data: UserUpdate) -> User:
         """Обновляет профиль. None — если пользователь не найден."""
         try:
-            user = session.get(User, user_id)
+            user = await session.get(User, user_id)
             if not user:
                 logger.warning(f"Cannot update profile: user with ID {user_id} does not exist")
                 return None
@@ -97,10 +102,10 @@ class UserController:
                 setattr(user, key, value)
 
             session.add(user)
-            session.commit()
-            session.refresh(user)
+            await session.commit()
+            await session.refresh(user)
             return user
         except Exception as e:
-            session.rollback()
+            await session.rollback()
             logger.exception(f"Cannot update user with ID {user_id}: {repr(e)}")
             return None

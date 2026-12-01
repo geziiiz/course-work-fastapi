@@ -9,6 +9,8 @@ python -m venv .venv
 ```bash
 pip install -r requirements.txt
 ````
+Для работы с PostgreSQL приложение использует асинхронный драйвер `asyncpg`.
+Укажите строку подключения PostgreSQL в переменной `DATABASE_URL` в `.env`.
 
 ## Запуск API
 Для запуска API version 1.0 необходимо прописать следущую команду
