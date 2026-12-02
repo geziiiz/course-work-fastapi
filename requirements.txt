@@ -10,3 +10,6 @@ python-jose>=3.5.0
 passlib
 python-multipart
 sqlalchemy[asyncio]>=2.1.9
+fastapi-pagination>=0.16.3
+openpyxl>=3.1.5
+python-docx>=1.2.0

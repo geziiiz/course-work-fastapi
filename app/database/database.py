@@ -11,7 +11,7 @@ if database_url.drivername in {
     "postgresql+psycopg",
     "postgresql+psycopg2",
 }:
-    database_url = database_url.set(drivername="postgresql+asyncpg")
+    database_url = database_url.set(drivername="postgresql+asyncpg") 
 
 engine = create_async_engine(
     database_url,

@@ -18,5 +18,3 @@ class UserUpdate(BaseModel):
     password: str | None = Field(min_length=8)
     role_id: int | None = Field()
     department_id:int | None = Field()
-class UserSearch(BaseModel):
-    surname: str | None = Field(max_length=50)

@@ -4,7 +4,9 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 from app.models.user import User
 from app.schemas.user_schemas import *
 from app.core.security import hash_password, verify_password
-
+from fastapi_pagination.ext.sqlmodel import paginate
+from fastapi_pagination import Page, Params
+from fastapi import HTTPException, status
 logger = logging.getLogger(__name__)
 
 class UserController:
@@ -26,25 +28,52 @@ class UserController:
             return None
         return user
     @staticmethod
-    async def get_user_by_last_name(session: AsyncSession, last_name: str) -> User:
-        try:
+    async def get_user_by_last_name(session: AsyncSession, last_name: str, current_user: User) -> User:
+        if current_user is None:
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Текущий пользователь не найден")
+        elif current_user.role_id == 4:
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Работники не имеют прав на просмотр пользователей")
+        elif current_user.role_id == 3:
+            result = await session.exec(
+                select(User).where(User.surname == last_name, User.department_id == current_user.department_id)
+            )
+            if not result:
+                logging.warning(f"Сотрудники с фамилией '{last_name}' не найдены в отделе {current_user.department_id}")
+        elif current_user.role_id == 2 or current_user.role_id == 1:
             result = await session.exec(select(User).where(User.surname == last_name))
-            return result.first()
-        except Exception as e:
-            logger.error(f"Ошибка при получении пользователя по фамилии {last_name}: {e}")
-            return None
+        if not result:
+                raise HTTPException(
+                    status_code=status.HTTP_404_NOT_FOUND,
+                    detail=f"Сотрудники с фамилией '{last_name}' не найдены"
+                )
+        return result.all()
     @staticmethod
-    async def get_all_users(session: AsyncSession) -> list[User]:
-        try:
-            result = await session.exec(select(User))
-            return list(result.all())
-        except Exception as e:
-            logger.error(f"Error fetching all users: {e}")
-            return None
+    async def get_all_users(session: AsyncSession, current_user: User):
+        """
+        Возвращает список всех доступных пользователей
+        """
+        query = select(User)
+
+        if current_user.role_id == 3:  # Руководитель отдела
+            query = query.where(User.department_id == current_user.department_id)
+            result = await session.exec(query)
+        elif current_user.role_id == 4:  # Работник
+            logging.warning(f"Вы не имеете прав доступа для просмотра списка пользователей")
+            return []
+        elif current_user is None:
+            logging.warning(f"Вы не авторизованы для просмотра списка пользователей")
+            return []
+        else:
+            result = await session.exec(query)
+        return result.all()
     @staticmethod
-    async def add_user(data: UserCreate, session: AsyncSession):
+    async def add_user(data: UserCreate, session: AsyncSession, current_user: User) -> User | None:
         """Создаёт профиль. None — если email уже занят."""
-        try:
+        if current_user is None:
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Текущий пользователь не найден")
+        if current_user.role_id == 4 or current_user.role_id == 3:
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="У вас нет прав на создание пользователей")
+        else:
             result = await session.exec(
                 select(User).where(User.email == data.email)
             )
@@ -52,7 +81,6 @@ class UserController:
             if existing:
                 logger.warning(f"Cannot add profile: email {data.email} is already taken")
                 return None
-
             profile = User(
                 email=data.email,
                 password=hash_password(data.password),
@@ -66,46 +94,38 @@ class UserController:
             await session.commit()
             await session.refresh(profile)
             return profile
-
-        except Exception as e:
-            await session.rollback()
-            logger.exception(f"Cannot add user: {repr(e)}")
-            return None
     @staticmethod
-    async def delete_user(session: AsyncSession, user_id: int) -> bool:
+    async def delete_user(session: AsyncSession, user_id: int, current_user: User) -> bool:
         """Удаляет профиль. True — если удаление прошло успешно."""
-        try:
-            user = await session.get(User, user_id)
-            if not user:
-                logger.warning(f"Cannot delete profile: user with ID {user_id} does not exist")
-                return False
-
-            await session.delete(user)
-            await session.commit()
-            return True
-        except Exception as e:
-            await session.rollback()
-            logger.exception(f"Cannot delete user with ID {user_id}: {repr(e)}")
+        if current_user is None:
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Текущий пользователь не найден")
+        if current_user.role_id == 4 or current_user.role_id == 3:
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="У вас нет прав на удаление пользователей")
+        user = await session.get(User, user_id)
+        if not user:
+            logger.warning(f"Невозможно удалить профиль: пользователь с ID {user_id} не существует")
             return False
+
+        await session.delete(user)
+        await session.commit()
+        return True
     @staticmethod
-    async def update_user(session: AsyncSession, user_id: int, data: UserUpdate) -> User:
+    async def update_user(session: AsyncSession, user_id: int, data: UserUpdate, current_user: User) -> User:
         """Обновляет профиль. None — если пользователь не найден."""
-        try:
-            user = await session.get(User, user_id)
-            if not user:
-                logger.warning(f"Cannot update profile: user with ID {user_id} does not exist")
-                return None
-
-            for key, value in data.dict(exclude_unset=True).items():
-                if key == "password":
-                    value = hash_password(value)
-                setattr(user, key, value)
-
-            session.add(user)
-            await session.commit()
-            await session.refresh(user)
-            return user
-        except Exception as e:
-            await session.rollback()
-            logger.exception(f"Cannot update user with ID {user_id}: {repr(e)}")
+        if current_user is None:
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Текущий пользователь не найден")
+        if current_user.role_id == 4 or current_user.role_id == 3:
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="У вас нет прав на обновление пользователей")
+        user = await session.get(User, user_id)
+        if not user:
+            logger.warning(f"Cannot update profile: user with ID {user_id} does not exist")
             return None
+
+        for key, value in data.dict(exclude_unset=True).items():
+            if key == "password":
+                value = hash_password(value)
+            setattr(user, key, value)
+        session.add(user)
+        await session.commit()
+        await session.refresh(user)
+        return user

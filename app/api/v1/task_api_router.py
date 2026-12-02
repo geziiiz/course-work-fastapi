@@ -14,22 +14,17 @@ async def get_all_my_tasks(session: AsyncSession = Depends(get_session), current
     if tasks is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Задачи не найдены")
     return tasks
-@router.get("/done", summary="Список выполненных задач текущего пользователя")
-async def get_my_done_tasks(session: AsyncSession = Depends(get_session), current_user: User = Depends(get_current_user)):
-    tasks = await TaskController.get_my_done_task(session, current_user)
+@router.get("/all", summary="Список всех задач (только для Admin и Director)")
+async def get_all_tasks(session: AsyncSession = Depends(get_session), current_user: User = Depends(get_current_user)):
+    tasks = await TaskController.get_all_tasks(session, current_user)
     if tasks is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Выполненные задачи не найдены")
-@router.get("/to-do", summary="Список невыполненных задач текущего пользователя")
-async def get_my_to_do_tasks(session: AsyncSession = Depends(get_session), current_user: User = Depends(get_current_user)):
-    tasks = await TaskController.get_my_to_do_task(session, current_user)
-    if tasks is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Невыполненные задачи не найдены")
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Задачи не найдены")
     return tasks
-@router.get("/overdue", summary="Список просроченных задач текущего пользователя")
-async def get_overdue_tasks(session: AsyncSession = Depends(get_session), current_user: User = Depends(get_current_user)):
-    tasks = await TaskController.get_overdue_task(session, current_user)
+@router.get("/report", summary="Отчет по задачам подразделения/предприятия")
+async def get_tasks_report(session: AsyncSession = Depends(get_session), current_user: User = Depends(get_current_user)):
+    tasks = await TaskController.get_tasks_report(session, current_user)
     if tasks is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Просроченные задачи не найдены")
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Отчет не найден")
     return tasks
 @router.post("/", summary="Создать задачу")
 async def create_task(data: TaskBase, session: AsyncSession = Depends(get_session), current_user: User = Depends(get_current_user)):
