@@ -7,14 +7,14 @@ class UserBase(BaseModel):
 class UserCreate(UserBase):
     email: EmailStr
     password: str = Field(min_length=8)
-    role_id: int = Field()
-    department_id:int | None = Field()
+    role_id: int = Field(ge=1, le=4)
+    department_id:int | None = Field(ge=1)
 class UserRead(UserBase):
     id: int
-    role_id: int
-    department_id: int | None
+    role_id: int = Field(ge=1)
+    department_id: int | None = Field(ge=1)
     model_config = ConfigDict(from_attributes=True)
 class UserUpdate(BaseModel):
     password: str | None = Field(min_length=8)
-    role_id: int | None = Field()
-    department_id:int | None = Field()
+    role_id: int | None = Field(ge=1, le=4)
+    department_id:int | None = Field(ge=1)

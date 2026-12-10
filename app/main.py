@@ -6,6 +6,7 @@ from app.api.v1.user_api_router import router as user_router
 from app.api.v1.auth_api_router import router as auth_router
 from app.api.v1.department_api_router import router as department_router
 from app.api.v1.task_api_router import router as task_router
+from app.api.v1.report_api_router import router as report_router
 from fastapi_pagination import add_pagination
 
 @asynccontextmanager
@@ -31,3 +32,4 @@ app_v1.include_router(auth_router)
 app_v1.include_router(user_router)
 app_v1.include_router(department_router)
 app_v1.include_router(task_router)
+app_v1.include_router(report_router)
